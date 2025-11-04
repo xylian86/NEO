@@ -5,8 +5,7 @@ Transformer layer utilities in the Llama model
 import time
 import torch
 import torch.distributed as dist
-import vllm_flash_attn_2_cuda as flash_attn_cuda
-# import vllm_flash_attn
+import vllm_flash_attn  # noqa: F401
 
 # pylint: disable=no-name-in-module
 from swiftllm_c import \
@@ -277,27 +276,28 @@ class LlamaTransformerLayer:
             if torch.cuda.get_device_properties(0).major >= 8:
                 # flash_attn.forward(
                 # pylint: disable=c-extension-no-member
-                flash_attn_cuda.varlen_fwd(
+                torch.ops._vllm_fa2_C.varlen_fwd(
                     q[:batch.sum_pref_toks],
                     k[:batch.sum_pref_toks],
                     v[:batch.sum_pref_toks],
                     o[:batch.sum_pref_toks],
                     batch.pref_st_locs_we,
                     batch.pref_st_locs_we,
-                    None,
-                    None,  # block table
-                    None,  # alibi slopes
+                    None,       # seqused_k
+                    None,       # leftpad_k (new parameter in vllm_flash_attn 2.7+)
+                    None,       # block table
+                    None,       # alibi slopes
                     batch.max_pref_toks,
                     batch.max_pref_toks,
                     0.0,
                     self.model_config.softmax_scale,
                     False,
-                    True,  # causal
-                    -1,    # window size 0
-                    -1,    # window size 1
-                    0.0,   # softcap
-                    False, # return softmax
-                    None
+                    True,       # causal
+                    -1,         # window size left
+                    -1,         # window size right
+                    0.0,        # softcap
+                    False,      # return softmax
+                    None        # generator
                 )
             else:
                 prefill_attention(
